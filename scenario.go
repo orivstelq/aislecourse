@@ -74,7 +74,7 @@ func Decode(r io.Reader) (Scenario, error) {
 	}
 	tokens := json.NewDecoder(bytes.NewReader(body))
 	tokens.UseNumber()
-	if err := checkJSON(tokens, 0); err != nil {
+	if err := checkJSON(tokens, 0, "scenario"); err != nil {
 		return s, err
 	}
 	d := json.NewDecoder(bytes.NewReader(body))
@@ -88,15 +88,20 @@ func Decode(r io.Reader) (Scenario, error) {
 	return s, s.Validate()
 }
 
-func checkJSON(d *json.Decoder, depth int) error {
+func checkJSON(d *json.Decoder, depth int, kind string) error {
 	if depth > 8 {
-		return errors.New("scenario JSON exceeds the nesting limit")
+		return fmt.Errorf("%s JSON exceeds the nesting limit", kind)
 	}
 	token, err := d.Token()
 	if err != nil {
 		return err
 	}
 	switch token {
+	case nil:
+		if kind == "plan" {
+			return errors.New("unexpected null in plan")
+		}
+		return nil
 	case json.Delim('{'):
 		keys := make(map[string]bool)
 		for d.More() {
@@ -108,16 +113,16 @@ func checkJSON(d *json.Decoder, depth int) error {
 			if !ok || name == "" || strings.IndexFunc(name, func(c rune) bool {
 				return !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_')
 			}) >= 0 || keys[name] {
-				return fmt.Errorf("invalid or repeated scenario member %q", key)
+				return fmt.Errorf("invalid or repeated %s member %q", kind, key)
 			}
 			keys[name] = true
-			if err := checkJSON(d, depth+1); err != nil {
+			if err := checkJSON(d, depth+1, kind); err != nil {
 				return err
 			}
 		}
 	case json.Delim('['):
 		for d.More() {
-			if err := checkJSON(d, depth+1); err != nil {
+			if err := checkJSON(d, depth+1, kind); err != nil {
 				return err
 			}
 		}

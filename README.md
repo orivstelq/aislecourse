@@ -19,8 +19,12 @@ A command-only replay produces the same route format.
 
 ```sh
 aislecourse plan @sample
-aislecourse plan floor.json
+aislecourse plan floor.json > plan.json
+aislecourse verify floor.json plan.json
+aislecourse plan @sample | aislecourse verify @sample -
 ```
+
+Use `verify` to check a saved result against the original scenario without running the planner. Either input can come from standard input using `-`.
 
 ## What the planner guarantees
 

@@ -22,6 +22,7 @@ var assets embed.FS
 const usage = `Usage:
   aislecourse serve [-listen 127.0.0.1:8040]
   aislecourse plan  [-timeout 3s] [-states 150000] [-nodes 1200] SCENARIO
+  aislecourse verify SCENARIO PLAN
   aislecourse version
 
 Use - for stdin or @sample for the built-in warehouse scenario.`
@@ -55,6 +56,26 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (int, error) {
 			return 2, errors.New("serve takes no positional arguments")
 		}
 		return outputStatus(0, serve(*address, out))
+	case "verify":
+		if err := fs.Parse(args[1:]); err != nil {
+			return flagStatus(err)
+		}
+		if fs.NArg() != 2 || (fs.Arg(0) == "-" && fs.Arg(1) == "-") {
+			return 2, errors.New("verify needs a scenario and a plan, at most one from stdin")
+		}
+		scenario, err := inputScenario(fs.Arg(0), in)
+		if err != nil {
+			return 2, err
+		}
+		result, err := inputPlan(fs.Arg(1), in)
+		if err != nil {
+			return 2, err
+		}
+		if err := aislecourse.Verify(scenario, result); err != nil {
+			return 1, err
+		}
+		_, err = fmt.Fprintf(out, "verified %d routes, makespan %d ticks\n", len(result.Routes), result.Metrics.Makespan)
+		return outputStatus(0, err)
 	case "plan":
 		timeout := fs.Duration("timeout", 3*time.Second, "maximum planning time")
 		var options aislecourse.Options
@@ -89,7 +110,7 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (int, error) {
 		enc.SetIndent("", "  ")
 		return outputStatus(code, enc.Encode(result))
 	default:
-		return 2, errors.New("expected serve, plan, or version")
+		return 2, errors.New("expected serve, plan, verify, or version")
 	}
 }
 
@@ -132,4 +153,23 @@ func outputStatus(code int, err error) (int, error) {
 		return 2, err
 	}
 	return code, nil
+}
+
+func inputPlan(name string, in io.Reader) (aislecourse.Result, error) {
+	if name == "-" {
+		return aislecourse.DecodeResult(in)
+	}
+	info, err := os.Stat(name)
+	if err != nil {
+		return aislecourse.Result{}, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > aislecourse.MaxResultBytes {
+		return aislecourse.Result{}, errors.New("use a regular plan file at most 1 MiB or standard input")
+	}
+	f, err := os.Open(name)
+	if err != nil {
+		return aislecourse.Result{}, err
+	}
+	defer f.Close()
+	return aislecourse.DecodeResult(f)
 }
