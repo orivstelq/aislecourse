@@ -31,3 +31,9 @@ Each successful result contains a `routes` array with robot IDs, their ordered t
 The CLI exits 0 for solved, 1 for infeasibility, assignment failure or horizon exhaustion, 2 for input and command errors, and 3 for budget exhaustion or cancellation. `aislecourse plan` defaults to 150,000 retained low-level states, 1,200 expanded CBS nodes, and three seconds. Any one CBS branch may hold at most 160 constraints.
 
 The server binds only to an explicitly selected loopback address. GET `/api/scenario` returns the sample. POST `/api/plan` accepts `application/json` with at most 96 KiB. It returns result JSON or an error object. Read and write deadlines and one active solver keep the editor responsive. No scenario is saved or sent elsewhere.
+
+## Check a saved result
+
+Run `aislecourse verify SCENARIO PLAN` with the same scenario used for planning and the JSON output of `plan`. Use `@sample` for the built-in scenario or `-` for either input. The plan must be a single UTF-8 JSON object of at most 1 MiB with lowercase field names. Duplicate, unknown and null fields are rejected.
+
+The verifier checks the solved status, task coverage and order constraints, every move, battery level, charge interval, collision, closure, final parking cell and motion totals. It does no search. It cannot establish optimality, authenticate the scenario, or confirm search counters, assignment labels or diagnostic messages. Exit 0 prints a summary. Exit 1 signals an unsolved or inconsistent result. Exit 2 signals a usage, I/O or decoding error or an invalid scenario.
